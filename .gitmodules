@@ -1,0 +1,3 @@
+[submodule "DevopsUE"]
+	path = DevopsUE
+	url = git@github.com:AnthonyNauman/DevopsUE.git

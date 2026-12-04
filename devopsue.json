@@ -1,0 +1,7 @@
+{
+  "project_file": "Shifter.uproject",
+  "test_names": "S",
+  "platform": "Win64",
+  "configuration": "Development",
+  "archive_dir": "Artifacts"
+}
