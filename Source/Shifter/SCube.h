@@ -1,0 +1,59 @@
+// Copyright NaumenkoAO. All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Components/TimelineComponent.h"
+#include "Curves/CurveFloat.h"
+#include "SCube.generated.h"
+
+UCLASS()
+class SHIFTER_API ASCube : public AActor
+{
+	GENERATED_BODY()
+	
+public:	
+	ASCube();
+
+    void Fall(float Min = 0.1f, float Max = .5f);
+    void Rise();
+    void RandomRiseOrFall();
+    FVector GetSize();
+
+protected:
+	virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+    UFUNCTION()
+    void EnableGravity();
+    UFUNCTION()
+    void UpdateRise(float Alpha);
+
+
+public:	
+	virtual void Tick(float DeltaTime) override;
+
+protected:
+    UPROPERTY(EditAnywhere)
+    TObjectPtr<UStaticMeshComponent> Mesh;
+
+    UPROPERTY(EditAnywhere, Category = "Rise")
+    TObjectPtr<UCurveFloat> RiseCurve = nullptr;
+
+    UPROPERTY(EditAnywhere, Category = "Rise")
+    float RiseHeight = 200.f;
+
+    UPROPERTY(EditAnywhere, Category = "Rise")
+    float RiseDuration = 1.0f;
+
+    
+
+
+private:
+    FTimerHandle FallTimer;
+    FTimeline RiseTimeline;
+    double StartZ = 0.0;
+	
+};
