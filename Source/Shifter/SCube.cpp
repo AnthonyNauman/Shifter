@@ -10,7 +10,7 @@ ASCube::ASCube()
     Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
     SetRootComponent(Mesh);
     Mesh->SetSimulatePhysics(false);
-    Mesh->SetEnableGravity(true);
+    Mesh->SetEnableGravity(false);
 
 }
 
@@ -43,13 +43,9 @@ void ASCube::Rise()
 void ASCube::RandomRiseOrFall()
 {
     if (FMath::RandBool())
-    {
         Rise();
-    }
     else
-    {
         Fall();
-    }
 }
 
 FVector ASCube::GetSize() const

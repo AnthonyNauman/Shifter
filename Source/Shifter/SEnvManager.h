@@ -39,6 +39,7 @@ private:
     TArray<TObjectPtr<ASFloor>> FreeFloors{};
     UPROPERTY(Transient)
     TWeakObjectPtr<UWorld> PoolWorld{nullptr};
+    FTimerDelegate RespawnFloorTimer{nullptr};
 
     FVector StartLocation{};
 };

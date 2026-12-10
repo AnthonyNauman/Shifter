@@ -105,7 +105,17 @@ void ASFloor::SetEnabled(bool bIsEnabled)
 
 void ASFloor::Activate()
 {
-    // TODO: obstical
+    const uint8 LastRow = Rows - 1;
+    const uint8 FirstRow = Rows - RowsToObstacle - 1;
+    for (auto& Cube : AllCubes)
+    {
+        if (!IsValid(Cube.Ptr) || Cube.Position.Row < FirstRow || Cube.Position.Row > LastRow)
+            continue;
+
+        Cube.Ptr->RandomRiseOrFall();
+    }
+
+    bIsActive = true;
 }
 
 void ASFloor::Fall()
@@ -188,7 +198,8 @@ void ASFloor::OnEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* Oth
 {
     if (auto* Pawn = Cast<ASPawn>(OtherActor))
     {
-        Fall();
+        bIsActive = false;
+        // Fall();
     }
 }
 
