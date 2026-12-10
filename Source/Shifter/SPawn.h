@@ -21,6 +21,8 @@ class SHIFTER_API ASPawn : public APawn
 
 public:
 	ASPawn();
+    void StartMove();
+    void StopMove();
 
 protected:
 	virtual void BeginPlay() override;
@@ -77,6 +79,10 @@ protected:
     UPROPERTY(EditAnywhere)
     TObjectPtr<UInputAction> MoveAction;
 
+    UPROPERTY(EditAnywhere)
+    TObjectPtr<UInputAction> StartMoveAction;
+
 private:
     bool bIsJumpPressed = false;
+    bool bStartedMove{false};
 };

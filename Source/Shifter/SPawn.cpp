@@ -39,6 +39,16 @@ ASPawn::ASPawn()
 
 }
 
+void ASPawn::StartMove()
+{
+    bStartedMove = true;
+}
+
+void ASPawn::StopMove()
+{
+    bStartedMove = false;
+}
+
 void ASPawn::BeginPlay()
 {
 	Super::BeginPlay();
@@ -48,6 +58,9 @@ void ASPawn::BeginPlay()
 void ASPawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+
+    if (!bStartedMove)
+        return;
 
     if (!Box)
         return;
@@ -73,10 +86,11 @@ void ASPawn::Tick(float DeltaTime)
 
 void ASPawn::JumpPressed()
 {
-    LOG_MODULE(Display, TEXT("Jump"));
+    if (!bStartedMove)
+        return;
+    
 
     CheckGround();
-    LOG_MODULE(Display, TEXT("IsGround: %d"), bIsGrounded);
     if (!bIsGrounded || VerticalVelocity > 0.0f)
         return;
 
@@ -125,6 +139,7 @@ void ASPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
     {
         Enhanced->BindAction(JumpAction, ETriggerEvent::Started, this, &ASPawn::JumpPressed);
         Enhanced->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ASPawn::MovePressed);
+        Enhanced->BindAction(StartMoveAction, ETriggerEvent::Triggered, this, &ASPawn::StartMove);
     }
 }
 

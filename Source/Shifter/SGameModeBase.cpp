@@ -2,8 +2,9 @@
 
 #include "SGameModeBase.h"
 
+#include "SPawn.h"
 #include "Engine/TargetPoint.h"
-#include "GameFramework/PlayerStart.h"
+#include "GameFramework/PawnMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 
 ASGameModeBase::ASGameModeBase()
@@ -16,10 +17,17 @@ void ASGameModeBase::Restart()
     auto Controller = UGameplayStatics::GetPlayerController(this, 0);
     if (!IsValid(Controller))
         return;
-    auto Pawn = Controller->GetPawn();
+    auto Pawn = Cast<ASPawn>(Controller->GetPawn());
     auto Start = FindPlayerStart(Controller);
     if (!IsValid(Pawn) || !IsValid(Start))
         return;
+
+    if (auto Movement = Pawn->GetMovementComponent())
+    {
+        Movement->StopMovementImmediately();
+    }
+
+    Pawn->StopMove();
 
     Pawn->TeleportTo(
         Start->GetActorLocation(),
@@ -41,6 +49,14 @@ void ASGameModeBase::BeginPlay()
         bDeathPointFound = true;
     }
 
+    auto Controller = UGameplayStatics::GetPlayerController(this, 0);
+    if (!IsValid(Controller))
+        return;
+    auto Pawn = Cast<ASPawn>(Controller->GetPawn());
+    if (!IsValid(Pawn))
+        return;
+
+    Pawn->StartMove();
 }
 
 void ASGameModeBase::Tick(float DeltaTime)
