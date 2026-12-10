@@ -3,6 +3,8 @@
 
 #include "SFloor.h"
 #include "SCube.h"
+#include "SPawn.h"
+#include "Components/BoxComponent.h"
 #include "Engine/World.h"
 
 DEFINE_LOG_CATEGORY_STATIC(FLOOR, All, All)
@@ -11,84 +13,128 @@ DEFINE_LOG_CATEGORY_STATIC(FLOOR, All, All)
 ASFloor::ASFloor()
 {
 	PrimaryActorTick.bCanEverTick = true;
+
+    Root = CreateDefaultSubobject<USceneComponent>("Root");
+    SetRootComponent(Root);
+    Root->SetMobility(EComponentMobility::Movable);
+
+    TriggerBox = CreateDefaultSubobject<UBoxComponent>("TriggerBox");
+    TriggerBox->SetHiddenInGame(false);
+    TriggerBox->SetupAttachment(Root);
+
+    TriggerBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    TriggerBox->SetCollisionResponseToAllChannels(ECR_Overlap);
+    TriggerBox->SetGenerateOverlapEvents(true);
+    TriggerBox->SetSimulatePhysics(false);
+    TriggerBox->SetMobility(EComponentMobility::Movable);
+
+    TriggerBox->OnComponentBeginOverlap.AddDynamic(this, &ASFloor::OnBeginOverlap);
+    TriggerBox->OnComponentEndOverlap.AddDynamic(this, &ASFloor::OnEndOverlap);
+
 }
 
-void ASFloor::Create()
+// TODO: 
+void ASFloor::ResetFloor(FVector Location)
 {
-    if (!CubeClass || !PoolWorld.Get())
+    if (!CubeClass)
         return;
 
-    FVector CubeSize = FVector::ZeroVector;
+    FCube Cube {};
+    FTransform Transform{};
+    const bool bHasAllCubes = AllCubes.Num() == Rows * Columns;
+
+    if (!bHasAllCubes)
+        Clear();
+    
+    auto World = GetWorld();
+    if (!World)
+        return;
+
+    FActorSpawnParameters Parameters;
+    Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    
     for (uint8 Row = 0; Row < Rows; Row++)
     {
         for (uint8 Column = 0; Column < Columns; Column++)
         {
-            FTransform Transform;
-            Transform.SetLocation(FVector::ZeroVector);
-            Transform.SetRotation(FQuat::Identity);
-
-            FCube Cube {};
-                        
-            if (FreeTiles.Num())
+            Cube.Ptr = nullptr;
+            Transform.SetLocation(GetCubeRelativeLocation(Location, Row, Column));
+            
+            if (bHasAllCubes)
             {
-                Cube = FreeTiles.Pop();
-                Cube.Position = FPos{Row, Column};
-                Cube.Type = GetCubeType(Column);
-                Cube.Group = NewGroup;
-                Cube.bFree = false;
-                
-                if (!IsValid(Cube.Ptr))
-                {
-                    LOG_MODULE(Error, TEXT("Cube error!"));
-                    return;
-                }
-            }
-            else
-            {
-                FActorSpawnParameters Parameters;
-                Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-                Cube.Ptr = PoolWorld->SpawnActor<ASCube>(CubeClass, Transform, Parameters);
-                    
+                Cube = AllCubes[Row * Columns + Column];
                 if (!Cube.Ptr)
                 {
                     LOG_MODULE(Error, TEXT("Cube error!"));
                     return;
                 }
-                Transform.SetLocation(GetCubeLocation(Row, Column, Cube.Ptr->GetSize()));
-                Cube.Position = FPos{Row, Column};
-                Cube.Type = GetCubeType(Column);
-                Cube.Group = NewGroup;
-                Cube.bFree = false;
-                AllTileRows.Add(Cube);
+                Cube.Ptr->SetActorTransform(Transform);
             }
-            
-            Transform.SetLocation(GetCubeLocation(Row, Column, Cube.Ptr->GetSize()));
-            Cube.Ptr->SetActorTransform(Transform);
-            SetCubeEnable(Cube.Ptr, true);
-
-            if (CubeSize == FVector::ZeroVector)
+            else
             {
-                CubeSize = Cube.Ptr->GetSize();
+                Cube.Ptr = World->SpawnActor<ASCube>(CubeClass, Transform, Parameters);
+                if (!Cube.Ptr)
+                {
+                    LOG_MODULE(Error, TEXT("Spawn Cube error!"));
+                    return;
+                }
+                AllCubes.Add(Cube);
             }
+
+            Cube.Ptr->SetSize(CubeSize);
+            Cube.Position = FPos{Row, Column};
+            Cube.Type = GetCubeType(Column);
+        }
+    }
+}
+
+void ASFloor::SetEnabled(bool bIsEnabled)
+{
+    for (auto& Cube : AllCubes)
+    {
+        if (Cube.Ptr)
+        {
+            Cube.Ptr->SetActorHiddenInGame(!bIsEnabled);
+            Cube.Ptr->SetActorEnableCollision(bIsEnabled);
         }
     }
 
-    StartLocation.X += Rows * (CubeSize.X + CubeSpace);
-    ++NewGroup;
+    SetActorHiddenInGame(!bIsEnabled);
+    SetActorEnableCollision(bIsEnabled);
+}
+
+void ASFloor::Activate()
+{
+    // TODO: obstical
+}
+
+void ASFloor::Fall()
+{
+    auto* World = GetWorld();
+    if (!World)
+        return;
+
+    for (int32 Row = 0; Row < Rows; Row++)
+    {
+        FallRow(Row);
+    }
 }
 
 void ASFloor::Clear()
 {
-    for (const auto& Tile: AllTileRows)
+    for (const auto& Tile: AllCubes)
     {
         if (IsValid(Tile.Ptr)) Tile.Ptr->Destroy();
     }
 
-    AllTileRows.Reset();
-    FreeTiles.Reset();
-    PoolWorld.Reset();
-    StartLocation = GetActorLocation();
+    AllCubes.Reset();
 }
+
+FVector ASFloor::GetSize() const
+{
+    return FloorSize;
+}
+
 
 void ASFloor::BeginPlay()
 {
@@ -108,21 +154,42 @@ void ASFloor::BeginPlay()
     }
 
     Clear();
-    PoolWorld = World;
 
-    StartLocation = GetActorLocation();
-    for (int i = 0; i < 3; i++)
-        Create();
-
-    PoolWorld->GetTimerManager().SetTimer(RowDestroyTimer, this, &ASFloor::FallRow, 0.5f, true);
+    auto BoxSize = CalcSize();
+    BoxSize.Z = 1500;
+    TriggerBox->SetBoxExtent(BoxSize * 0.5f);
+    TriggerBox->SetRelativeLocation(FVector((BoxSize.X - CubeSize.X)* 0.5f,
+                                            (BoxSize.Y - CubeSize.Y) * 0.5f,
+                                            0.f));
+    // PoolWorld->GetTimerManager().SetTimer(RowDestroyTimer, this, &ASFloor::FallRow, 0.5f, true);
 }
 
 void ASFloor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     Super::EndPlay(EndPlayReason);
 
-    if (PoolWorld.Get())
-        PoolWorld->GetTimerManager().ClearTimer(RowDestroyTimer);
+    auto* World = GetWorld();
+    if (!IsValid(World))
+        return;
+    World->GetTimerManager().ClearTimer(FloorDestroyTimer);
+}
+
+void ASFloor::OnBeginOverlap(UPrimitiveComponent* OverlapedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+    int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+    if (auto* Pawn = Cast<ASPawn>(OtherActor))
+    {
+        Activate();
+    }
+}
+
+void ASFloor::OnEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+    int32 OtherBodyIndex)
+{
+    if (auto* Pawn = Cast<ASPawn>(OtherActor))
+    {
+        Fall();
+    }
 }
 
 ECubeType ASFloor::GetCubeType(uint8 Column)
@@ -135,9 +202,9 @@ ECubeType ASFloor::GetCubeType(uint8 Column)
         return ECubeType::Middle;
 }
 
-FVector ASFloor::GetCubeLocation(uint8 Row, uint8 Column, FVector CubeSize)
+FVector ASFloor::GetCubeRelativeLocation(const FVector& StartLocation, uint8 Row, uint8 Column)
 {
-    FVector Location{};
+    FVector Location;
     Location.X = StartLocation.X + (CubeSize.X + CubeSpace) * Row;
     Location.Y = StartLocation.Y + (CubeSize.Y + CubeSpace) * Column;
     Location.Z = StartLocation.Z;
@@ -145,37 +212,27 @@ FVector ASFloor::GetCubeLocation(uint8 Row, uint8 Column, FVector CubeSize)
     return Location;
 }
 
-void ASFloor::SetCubeEnable(ASCube* Cube, bool IsEnable)
+void ASFloor::FallRow(uint8 Row)
 {
-    if (!IsValid(Cube))
+    if (Row >= Rows)
         return;
 
-    if (IsEnable)
+    for (const auto& Cube : AllCubes)
     {
-        Cube->SetActorHiddenInGame(!IsEnable);
-        Cube->SetActorEnableCollision(IsEnable);
+        if (IsValid(Cube.Ptr) && Cube.Position.Row == Row)
+        {
+            Cube.Ptr->Fall();
+        }
     }
 }
 
-void ASFloor::FallRow()
+FVector ASFloor::CalcSize()
 {
-    for (auto& Tile: AllTileRows)
-    {
-        if (Tile.Position.Row == CurrRowToFall && !Tile.bFree && Tile.Group == CurrGroup)
-        {
-            if (IsValid(Tile.Ptr))
-            {
-                Tile.Ptr->Fall();
-                Tile.bFree = true;
-            }
-        }
-    }
+    const auto SizeX = CubeSize.X * Rows + CubeSpace * (Rows - 1);
+    const auto SizeY = CubeSize.Y * Columns + CubeSpace * (Columns - 1);
+    FloorSize = FVector(SizeX, SizeY, CubeSize.Z);
 
-    if (++CurrRowToFall == Rows)
-    {
-        ++CurrGroup;
-        CurrRowToFall = 0;
-    }
+    return FloorSize;
 }
 
 

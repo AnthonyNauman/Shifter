@@ -19,7 +19,8 @@ public:
     void Fall(float Min = 0.1f, float Max = .5f);
     void Rise();
     void RandomRiseOrFall();
-    FVector GetSize();
+    void SetSize(const FVector& NewSize);
+    FVector GetSize() const;
 
 protected:
 	virtual void BeginPlay() override;

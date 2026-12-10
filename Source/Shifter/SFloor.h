@@ -6,6 +6,8 @@
 #include "GameFramework/Actor.h"
 #include "SFloor.generated.h"
 
+class USceneComponent;
+class UBoxComponent;
 class ASCube;
 
 enum class ECubeType: uint8
@@ -30,8 +32,6 @@ struct FCube
     TObjectPtr<ASCube> Ptr{nullptr};
     FPos Position;
     ECubeType Type {ECubeType::Middle};
-    bool bFree{false};
-    uint32 Group;
 };
 
 UCLASS()
@@ -41,18 +41,36 @@ class SHIFTER_API ASFloor : public AActor
 	
 public:	
 	ASFloor();
-    void Create();
+    void ResetFloor(FVector Location);
+    void SetEnabled(bool bIsEnabled);
+    void Activate();
+    void Fall();
     void Clear();
-
+    FVector GetSize() const;
+    
 protected:
 	virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+    UFUNCTION()
+    void OnBeginOverlap(UPrimitiveComponent* OverlapedComponent,
+        AActor* OtherActor,
+        UPrimitiveComponent* OtherComp,
+        int32 OtherBodyIndex,
+        bool bFromSweep,
+        const FHitResult& SweepResult);
+
+    UFUNCTION()
+    void OnEndOverlap(UPrimitiveComponent* OverlappedComponent,
+        AActor* OtherActor,
+        UPrimitiveComponent* OtherComp,
+        int32 OtherBodyIndex);
+
 private:
     ECubeType GetCubeType(uint8 Column);
-    FVector GetCubeLocation(uint8 Row, uint8 Column, FVector CubeSize);
-    void SetCubeEnable(ASCube* Cube, bool IsEnable);
-    void FallRow();
+    FVector GetCubeRelativeLocation(const FVector& StartLocation, uint8 Row, uint8 Column);
+    void FallRow(uint8 Row);
+    FVector CalcSize();
 
 public:	
 	virtual void Tick(float DeltaTime) override;
@@ -64,24 +82,26 @@ protected:
     UPROPERTY(EditAnywhere, meta = (ClampMin = 3, ClampMax = 5))
     uint8 Columns{3};
 
+    UPROPERTY(EditAnywhere, meta = (ClampMin = 0, ClampMax = 5))
+    uint8 RowsToObstacle{1};
+
+    UPROPERTY(EditAnywhere)
+    TObjectPtr<USceneComponent> Root{nullptr};
+    UPROPERTY(EditAnywhere)
+    TObjectPtr<UBoxComponent> TriggerBox{nullptr};
+
     UPROPERTY(EditAnywhere)
     TSubclassOf<ASCube> CubeClass{};
 
     UPROPERTY(EditAnywhere)
-    float CubeSpace{1.f};
+    FVector CubeSize{100.f, 100.f, 100.f};
+
+    UPROPERTY(EditAnywhere)
+    float CubeSpace{0.001f};
 
 private:
     UPROPERTY(Transient)
-    TArray<FCube> AllTileRows{};
-
-    UPROPERTY(Transient)
-    TArray<FCube> FreeTiles{};
-
-    TWeakObjectPtr<UWorld> PoolWorld{nullptr};
-    FVector StartLocation{};
-
-    uint8 CurrRowToFall{0};
-    uint32 CurrGroup{0};
-    uint32 NewGroup{0};
-    FTimerHandle RowDestroyTimer{};
+    TArray<FCube> AllCubes{};
+    FTimerHandle FloorDestroyTimer{};
+    FVector FloorSize{FVector::ZeroVector};
 };

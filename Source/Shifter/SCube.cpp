@@ -52,7 +52,7 @@ void ASCube::RandomRiseOrFall()
     }
 }
 
-FVector ASCube::GetSize()
+FVector ASCube::GetSize() const
 {
     if (!Mesh)
         return {};
@@ -61,6 +61,21 @@ FVector ASCube::GetSize()
         return {};
 
     return  SMesh->GetBoundingBox().GetSize();
+}
+
+void ASCube::SetSize(const FVector& NewSize)
+{
+    if (!Mesh) return;
+    auto SMesh = Mesh->GetStaticMesh();
+    if (!IsValid(SMesh)) return;
+
+    const FVector OriginalSize = Mesh->GetStaticMesh()->GetBounds().BoxExtent * 2.0;
+    const FVector NewScale(
+        OriginalSize.X > KINDA_SMALL_NUMBER ? NewSize.X / OriginalSize.X : 1.0,
+        OriginalSize.Y > KINDA_SMALL_NUMBER ? NewSize.Y / OriginalSize.Y : 1.0,
+        OriginalSize.Z > KINDA_SMALL_NUMBER ? NewSize.Z / OriginalSize.Z : 1.0
+    );
+    Mesh->SetWorldScale3D(NewScale);
 }
 
 void ASCube::EnableGravity()
