@@ -23,7 +23,8 @@ ASFloor::ASFloor()
     TriggerBox->SetupAttachment(Root);
 
     TriggerBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-    TriggerBox->SetCollisionResponseToAllChannels(ECR_Overlap);
+    TriggerBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+    TriggerBox->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
     TriggerBox->SetGenerateOverlapEvents(true);
     TriggerBox->SetSimulatePhysics(false);
     TriggerBox->SetMobility(EComponentMobility::Movable);
@@ -33,14 +34,15 @@ ASFloor::ASFloor()
 
 }
 
-// TODO: 
 void ASFloor::ResetFloor(FVector Location)
 {
+    bIsActive = false;
+    
     if (!CubeClass)
         return;
 
     FCube Cube {};
-    FTransform Transform{};
+    FVector CubeLocation{};
     const bool bHasAllCubes = AllCubes.Num() == Rows * Columns;
 
     if (!bHasAllCubes)
@@ -58,7 +60,9 @@ void ASFloor::ResetFloor(FVector Location)
         for (uint8 Column = 0; Column < Columns; Column++)
         {
             Cube.Ptr = nullptr;
-            Transform.SetLocation(GetCubeRelativeLocation(Location, Row, Column));
+            Cube.Position = FPos{Row, Column};
+            Cube.Type = GetCubeType(Column);
+            CubeLocation = GetCubeRelativeLocation(Location, Row, Column);
             
             if (bHasAllCubes)
             {
@@ -68,22 +72,21 @@ void ASFloor::ResetFloor(FVector Location)
                     LOG_MODULE(Error, TEXT("Cube error!"));
                     return;
                 }
-                Cube.Ptr->SetActorTransform(Transform);
+                Cube.Ptr->ResetCube(CubeLocation);
+                Cube.Ptr->SetActorLocation(CubeLocation);
             }
             else
             {
-                Cube.Ptr = World->SpawnActor<ASCube>(CubeClass, Transform, Parameters);
+                Cube.Ptr = World->SpawnActor<ASCube>(CubeClass, FTransform{}, Parameters);
                 if (!Cube.Ptr)
                 {
                     LOG_MODULE(Error, TEXT("Spawn Cube error!"));
                     return;
                 }
+                Cube.Ptr->ResetCube(CubeLocation);
+                Cube.Ptr->SetSize(CubeSize);
                 AllCubes.Add(Cube);
             }
-
-            Cube.Ptr->SetSize(CubeSize);
-            Cube.Position = FPos{Row, Column};
-            Cube.Type = GetCubeType(Column);
         }
     }
 }
@@ -105,6 +108,13 @@ void ASFloor::SetEnabled(bool bIsEnabled)
 
 void ASFloor::Activate()
 {
+    UE_LOG(LogTemp, Warning,
+    TEXT("Activate: %s | Frame: %llu | Z: %f"),
+    *GetName(),
+    static_cast<uint64>(GFrameCounter),
+    GetActorLocation().Z
+);
+    
     const uint8 LastRow = Rows - 1;
     const uint8 FirstRow = Rows - RowsToObstacle - 1;
     for (auto& Cube : AllCubes)
@@ -120,6 +130,14 @@ void ASFloor::Activate()
 
 void ASFloor::Fall()
 {
+
+    UE_LOG(LogTemp, Warning,
+    TEXT("Fall: %s | Frame: %llu | Z: %f"),
+    *GetName(),
+    static_cast<uint64>(GFrameCounter),
+    GetActorLocation().Z
+);
+    
     auto* World = GetWorld();
     if (!World)
         return;
@@ -163,7 +181,6 @@ void ASFloor::BeginPlay()
         return;
     }
 
-    Clear();
 
     auto BoxSize = CalcSize();
     BoxSize.Z = 1500;
@@ -171,6 +188,7 @@ void ASFloor::BeginPlay()
     TriggerBox->SetRelativeLocation(FVector((BoxSize.X - CubeSize.X)* 0.5f,
                                             (BoxSize.Y - CubeSize.Y) * 0.5f,
                                             0.f));
+
     // PoolWorld->GetTimerManager().SetTimer(RowDestroyTimer, this, &ASFloor::FallRow, 0.5f, true);
 }
 
@@ -187,20 +205,24 @@ void ASFloor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ASFloor::OnBeginOverlap(UPrimitiveComponent* OverlapedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
     int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-    if (auto* Pawn = Cast<ASPawn>(OtherActor))
-    {
-        Activate();
-    }
+    if (!Cast<ASPawn>(OtherActor) || bIsActive)
+        return;
+    
+    Activate();
+    
 }
 
 void ASFloor::OnEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
     int32 OtherBodyIndex)
 {
-    if (auto* Pawn = Cast<ASPawn>(OtherActor))
-    {
-        bIsActive = false;
-        // Fall();
-    }
+    if (!Cast<ASPawn>(OtherActor) || !bIsActive)
+        return;
+
+    if (TriggerBox->IsOverlappingActor(OtherActor))
+        return;
+    
+    bIsActive = false;
+    OnFloorExited.Broadcast(this);
 }
 
 ECubeType ASFloor::GetCubeType(uint8 Column)
@@ -225,16 +247,26 @@ FVector ASFloor::GetCubeRelativeLocation(const FVector& StartLocation, uint8 Row
 
 void ASFloor::FallRow(uint8 Row)
 {
-    if (Row >= Rows)
-        return;
+        if (Row >= Rows)
+            return;
 
-    for (const auto& Cube : AllCubes)
-    {
-        if (IsValid(Cube.Ptr) && Cube.Position.Row == Row)
+        UE_LOG(LogTemp, Warning,
+            TEXT("Floor: %s | Row: %d | AllCubes.Num: %d"),
+            *GetName(), Row, AllCubes.Num());
+
+        for (const auto& Cube : AllCubes)
         {
-            Cube.Ptr->Fall();
+            UE_LOG(LogTemp, Warning,
+                TEXT("Valid: %d | CubeRow: %d | ExpectedRow: %d"),
+                IsValid(Cube.Ptr),
+                Cube.Position.Row,
+                Row);
+
+            if (IsValid(Cube.Ptr) && Cube.Position.Row == Row)
+            {
+                Cube.Ptr->Fall();
+            }
         }
-    }
 }
 
 FVector ASFloor::CalcSize()

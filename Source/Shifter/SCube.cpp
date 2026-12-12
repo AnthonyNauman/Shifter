@@ -11,7 +11,35 @@ ASCube::ASCube()
     SetRootComponent(Mesh);
     Mesh->SetSimulatePhysics(false);
     Mesh->SetEnableGravity(false);
+    Mesh->SetMobility(EComponentMobility::Movable);
+    SetActorEnableCollision(true);
+    Mesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+}
 
+void ASCube::ResetCube(const FVector& NewLocation)
+{
+    if (auto* World = GetWorld())
+    {
+        World->GetTimerManager().ClearTimer(FallTimer);
+    }
+
+    if (Mesh->IsSimulatingPhysics())
+    {
+        Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
+        Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+    }
+
+    DisableGravity();
+
+    SetActorLocationAndRotation(
+        NewLocation,
+        FRotator::ZeroRotator,
+        false,
+        nullptr,
+        ETeleportType::TeleportPhysics
+    );
+
+    SetEnabled(true);
 }
 
 void ASCube::Fall(float Min, float Max)
@@ -19,12 +47,11 @@ void ASCube::Fall(float Min, float Max)
     auto* World =  GetWorld();
     if (!World) return;
     
-    const auto Time = FMath::FRandRange(Min, Max);
-    if (!World->GetTimerManager().IsTimerActive(FallTimer))
-    {
-        World->GetTimerManager().SetTimer(FallTimer,this, &ASCube::EnableGravity, 0.1f, false, Time);
-    }
-        
+     const auto Time = FMath::FRandRange(Min, Max);
+     if (!World->GetTimerManager().IsTimerActive(FallTimer))
+     {
+         World->GetTimerManager().SetTimer(FallTimer,this, &ASCube::EnableGravity, 0.1f, false, Time);
+     }
 }
 
 void ASCube::Rise()
@@ -74,9 +101,23 @@ void ASCube::SetSize(const FVector& NewSize)
     Mesh->SetWorldScale3D(NewScale);
 }
 
-void ASCube::EnableGravity()
+void ASCube::EnableGravity() const
 {
     Mesh->SetSimulatePhysics(true);
+    Mesh->SetEnableGravity(true);
+    Mesh->WakeAllRigidBodies();
+}
+
+void ASCube::DisableGravity() const
+{
+    Mesh->SetSimulatePhysics(false);
+    Mesh->SetEnableGravity(false);
+}
+
+void ASCube::SetEnabled(bool IsEnabled)
+{
+    SetActorHiddenInGame(!IsEnabled);
+    SetActorEnableCollision(IsEnabled);
 }
 
 void ASCube::UpdateRise(float Alpha)

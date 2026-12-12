@@ -34,6 +34,8 @@ struct FCube
     ECubeType Type {ECubeType::Middle};
 };
 
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnFloorExited, ASFloor*);
+
 UCLASS()
 class SHIFTER_API ASFloor : public AActor
 {
@@ -74,6 +76,9 @@ private:
 
 public:	
 	virtual void Tick(float DeltaTime) override;
+
+public:
+    FOnFloorExited OnFloorExited;
 
 protected:
     UPROPERTY(EditAnywhere, meta = (ClampMin = 5, ClampMax = 10))

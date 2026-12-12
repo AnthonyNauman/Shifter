@@ -3,19 +3,21 @@
 
 #include "SEnvManager.h"
 
+#include "SEnvSettings.h"
+
 DEFINE_LOG_CATEGORY_STATIC(ENV_MANAGER, All, All)
+
 #define LOG_MODULE(...) UE_LOG(ENV_MANAGER, __VA_ARGS__)
 
 
-// Sets default values
-ASEnvManager::ASEnvManager()
+USEnvManager::USEnvManager()
 {
-	PrimaryActorTick.bCanEverTick = true;
 
 }
 
-void ASEnvManager::InitEnv()
+void USEnvManager::InitEnv()
 {
+    LOG_MODULE(Error, TEXT("Init Env"));
     auto* World = GetWorld();
     if (!IsValid(World))
     {
@@ -23,23 +25,19 @@ void ASEnvManager::InitEnv()
         return;
     }
 
-    if (!FloorClass)
-    {
-        LOG_MODULE(Error, TEXT("Cube class error!"));
-        return;
-    }
-
     ClearEnv();
     PoolWorld = World;
 
-    StartLocation = GetActorLocation();
     for (int i = 0; i < StartFloorsCount; i++)
         AddFloor();
+
+    auto& TM = World->GetTimerManager();
+    TM.SetTimer(RespawnFloorTimer, this, &USEnvManager::RespawnFloor, 2.f, true, 2.f);
 }
 
-void ASEnvManager::ClearEnv()
+void USEnvManager::ClearEnv()
 {
-    for (const auto& Floor: AllFloors)
+    for (const auto& [Index, Floor]: AllFloors)
     {
         if (IsValid(Floor)) Floor->Destroy();
     }
@@ -47,10 +45,9 @@ void ASEnvManager::ClearEnv()
     AllFloors.Reset();
     FreeFloors.Reset();
     PoolWorld.Reset();
-    StartLocation = GetActorLocation();
 }
 
-void ASEnvManager::AddFloor()
+void USEnvManager::AddFloor()
 {
     if (!FloorClass || !PoolWorld.IsValid())
         return;
@@ -68,6 +65,7 @@ void ASEnvManager::AddFloor()
             LOG_MODULE(Error, TEXT("Free Floor reuse error!"));
             return;
         }
+
     }
     else
     {
@@ -79,8 +77,9 @@ void ASEnvManager::AddFloor()
             LOG_MODULE(Error, TEXT("Spawn Floor error!"));
             return;
         }
-    
-        AllFloors.Add(Floor);
+
+        Floor->OnFloorExited.AddUObject(this, &USEnvManager::OnFloorExited);
+        AllFloors.Add(LastFloorIndex++, Floor);
     }
 
 
@@ -90,18 +89,70 @@ void ASEnvManager::AddFloor()
     StartLocation.X += Floor->GetSize().X;
 }
 
-void ASEnvManager::BeginPlay()
+void USEnvManager::ResetFloor()
 {
-	Super::BeginPlay();
-
-    InitEnv();
 }
 
-// Called every frame
-void ASEnvManager::Tick(float DeltaTime)
+void USEnvManager::Initialize(FSubsystemCollectionBase& Collection)
 {
-	Super::Tick(DeltaTime);
+    Super::Initialize(Collection);
+}
 
+void USEnvManager::Deinitialize()
+{
+    Super::Deinitialize();
+}
+
+void USEnvManager::OnWorldBeginPlay(UWorld& InWorld)
+{
+    Super::OnWorldBeginPlay(InWorld);
+
+    const auto* Settings = GetDefault<USEnvSettings>();
+    if (IsValid(Settings))
+    {
+        FloorClass = Settings->FloorClass;
+        if (!IsValid(FloorClass))
+        {
+            LOG_MODULE(Error, TEXT("Floor class error!"));
+            return;
+        }
+
+        StartFloorsCount = Settings->StartFloorsCount;
+        StartLocation = Settings->StartLocation;
+    }
+
+    InWorld.GetTimerManager().SetTimerForNextTick(
+        FTimerDelegate::CreateUObject(
+            this, &USEnvManager::InitEnv
+        )
+    );
+    
+}
+
+void USEnvManager::OnFloorExited(ASFloor* Floor)
+{
+    if (!IsValid(Floor))
+        return;
+
+    FreeFloors.Add(Floor);
+}
+
+void USEnvManager::RespawnFloor()
+{
+    if (!AllFloors.Contains(CurrFallFloorIndex))
+        return;
+    
+    auto& CurrFloor = AllFloors[CurrFallFloorIndex];
+    if (IsValid(CurrFloor))
+    {
+        CurrFloor->Fall();
+        ++CurrFallFloorIndex;
+    }
+
+    AddFloor();
+
+    if (CurrFallFloorIndex == LastFloorIndex - 1)
+        CurrFallFloorIndex = 0;
 }
 
 #undef LOG_MODULE

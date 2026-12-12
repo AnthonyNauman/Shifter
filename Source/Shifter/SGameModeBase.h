@@ -6,7 +6,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "SGameModeBase.generated.h"
 
-class ASEnvManager;
+class USEnvManager;
 
 UCLASS()
 class SHIFTER_API ASGameModeBase : public AGameModeBase
@@ -24,10 +24,8 @@ protected:
 
 private:
     UPROPERTY(Transient)
-    TObjectPtr<ASEnvManager> EnvManager;
-
-    UPROPERTY(Transient)
     TObjectPtr<APlayerStart> PlayerStart;
+
 
     bool bDeathPointFound{false};
     float DeathPoint{0};

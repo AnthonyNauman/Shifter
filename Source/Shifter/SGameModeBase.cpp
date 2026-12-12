@@ -2,6 +2,7 @@
 
 #include "SGameModeBase.h"
 
+#include "SEnvManager.h"
 #include "SPawn.h"
 #include "Engine/TargetPoint.h"
 #include "GameFramework/PawnMovementComponent.h"
@@ -29,11 +30,16 @@ void ASGameModeBase::Restart()
 
     Pawn->StopMove();
 
-    Pawn->TeleportTo(
-        Start->GetActorLocation(),
-        Start->GetActorRotation()
-    );
+    Pawn->TeleportTo(Start->GetActorLocation(), Start->GetActorRotation());
     Controller->SetControlRotation(Start->GetActorRotation());
+
+    // auto* World = GetWorld();
+    // if (!IsValid(World)) return;
+    //
+    // if (auto* EnvManager = World->GetSubsystem<USEnvManager>())
+    // {
+    //     // EnvManager->ResetFloor();
+    // }
 }
 
 void ASGameModeBase::BeginPlay()

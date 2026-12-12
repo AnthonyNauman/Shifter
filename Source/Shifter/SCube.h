@@ -16,6 +16,7 @@ class SHIFTER_API ASCube : public AActor
 public:	
 	ASCube();
 
+    void ResetCube(const FVector& NewLocation);
     void Fall(float Min = 0.1f, float Max = .5f);
     void Rise();
     void RandomRiseOrFall();
@@ -27,8 +28,9 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-    UFUNCTION()
-    void EnableGravity();
+    void EnableGravity() const;
+    void DisableGravity() const;
+    void SetEnabled(bool IsEnabled);
     UFUNCTION()
     void UpdateRise(float Alpha);
 
@@ -44,7 +46,7 @@ protected:
     TObjectPtr<UCurveFloat> RiseCurve = nullptr;
 
     UPROPERTY(EditAnywhere, Category = "Rise")
-    float RiseHeight = 200.f;
+    float RiseHeight = 100.f;
 
     UPROPERTY(EditAnywhere, Category = "Rise")
     float RiseDuration = 1.0f;
